@@ -66,6 +66,7 @@ jobs:
           docker exec "$container_id" pg_isready -U ci -d license_ci
       - run: npm install --no-audit --no-fund
       - run: npm run test:security
+      - run: node --test scripts/license-issuance.test.mjs
       - run: node --test scripts/integration.test.mjs
         env:
           NODE_ENV: test
@@ -75,4 +76,9 @@ jobs:
         env:
           # Next.js sets NODE_ENV=production during build; retain strict TLS.
           PGSSLMODE: verify-full
+          NODE_EXTRA_CA_CERTS: ${{ runner.temp }}/pg-tls/server.crt
+      - name: Test built batch route with isolated PostgreSQL
+        run: node --test scripts/batch-route.integration.test.mjs
+        env:
+          NODE_ENV: test
           NODE_EXTRA_CA_CERTS: ${{ runner.temp }}/pg-tls/server.crt
