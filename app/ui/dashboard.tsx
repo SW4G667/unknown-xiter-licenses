@@ -164,6 +164,12 @@ export default function Dashboard({ email }: { email: string }) {
         </form>
       </section>
 
+      <details className="info-disclosure">
+        <summary>Privacidade e armazenamento</summary>
+        <p>O ID público identifica a licença e aparece no app somente após uma validação autorizada. Ele não é uma chave nem autoriza alterações administrativas; renovar e revogar continuam exigindo uma sessão de administrador. O painel não exibe identificador do dispositivo nem endereço IP.</p>
+        <p>As chaves completas aparecem uma única vez; o banco armazena apenas hashes SHA-256.</p>
+      </details>
+
       {issuedKeys.length > 0 && (
         <section className="key-reveal" aria-labelledby="issued-title">
           <div>
@@ -216,7 +222,7 @@ export default function Dashboard({ email }: { email: string }) {
           </div>
         )}
       </section>
-      <footer>Externa HS · Painel de gerenciamento de chaves</footer>
+      <footer>Externa HS · Chaves armazenadas como hashes SHA-256 · Painel administrativo privado</footer>
     </main>
   );
 }
