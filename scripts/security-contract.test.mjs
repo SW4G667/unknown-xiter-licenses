@@ -12,6 +12,11 @@ test("login performs rate checks before password work and holds no transaction",
   assert.match(source, /allowRequest\("admin-login-account",\s*email,\s*20,\s*300\)/);
   assert.match(source, /allowRequest\("admin-login-ip",\s*ip,\s*8,\s*300\)/);
   assert.ok(source.indexOf("admin-login-account") < source.indexOf("verifyAdminPassword(password)"));
+  const ipLookup = source.indexOf("const ip = clientIp(request)");
+  const ipFailClosed = source.indexOf('process.env.NODE_ENV === "production" && !ip');
+  const rateLimit = source.indexOf('allowRequest("admin-login-account"');
+  assert.ok(ipLookup >= 0 && ipLookup < ipFailClosed && ipFailClosed < rateLimit, "production must reject missing trusted IP before rate-limit or password work");
+  assert.match(source.slice(ipFailClosed, rateLimit), /status: 503/);
   assert.doesNotMatch(source, /\bBEGIN\b|\bFOR UPDATE\b|pool\.connect\(/i);
   assert.match(source, /originAllowed\(request\)/);
 });
@@ -45,6 +50,13 @@ test("origin policy and HSTS are explicit", () => {
   assert.match(read("next.config.ts"), /Strict-Transport-Security/);
 });
 
+test("panel branding is exactly Externa HS on login, dashboard, and document title", () => {
+  assert.ok(read("app/layout.tsx").includes('title: "Externa HS'));
+  assert.ok(read("app/ui/login.tsx").includes("Externa HS"));
+  assert.ok(read("app/ui/dashboard.tsx").includes("Externa HS"));
+  assert.equal(read("app/ui/dashboard.tsx").includes("beta.painel-keylist"), false);
+});
+
 test("rate limit keys are HMACed and upserted in PostgreSQL", () => {
   const source = read("lib/rate-limit.ts");
   assert.match(source, /rateLimitHash\(/);
@@ -60,12 +72,12 @@ test("admin API throttles before database session verification", () => {
 
 test("licenseId is returned only after successful validation and carries no device or IP data", () => {
   const route = read("app/api/license/validate/route.ts");
-  const success = route.indexOf("valid: true, licenseId: license.id");
-  assert.ok(success > route.indexOf("await client.query(\"COMMIT\")"));
+  const success = route.indexOf("valid: true, licenseId: outcome.id");
+  assert.ok(success > route.indexOf("await pool.transaction"));
   for (const rejection of ["license.revoked_at", "license.unexpired", "license.device_id !== deviceId"]) {
     assert.ok(route.indexOf(rejection) >= 0 && route.indexOf(rejection) < success, `${rejection} must be checked before returning licenseId`);
   }
-  assert.match(route, /return NextResponse\.json\(\{ valid: true, licenseId: license\.id, expiresAt:/);
+  assert.match(route, /return NextResponse\.json\(\{ valid: true, licenseId: outcome\.id, expiresAt:/);
 });
 
 test("admin can find and renew by licenseId without exposing device or IP fields", () => {
@@ -86,4 +98,25 @@ test("license UUID does not bypass authenticated admin mutations", () => {
   const firstAction = source.indexOf('if (body.action === "issue")');
   assert.ok(authCheck >= 0 && authCheck < firstAction);
   assert.match(source, /if \(body\.action === "renew"\)[\s\S]*uuidOk\(body\.id\)/);
+});
+
+
+test("batch issuance preserves admin protection, one-key response fields, and atomic writes", () => {
+  const api = read("app/api/admin/licenses/route.ts");
+  const input = read("lib/license-input.mjs");
+  const post = api.indexOf("export async function POST");
+  const auth = api.indexOf("if (!await authorizedAdmin(request))", post);
+  const parse = api.indexOf("parseIssueInput(body)", post);
+  const transaction = api.indexOf("await pool.transaction(async (tx)", post);
+  const firstInsert = api.indexOf("INSERT INTO licenses");
+  assert.ok(auth >= 0 && auth < parse, "admin session must be checked before mutation inputs are processed");
+  assert.ok(parse < transaction && transaction < firstInsert, "inserts must execute in an explicit transaction");
+  assert.match(api, /for \(const item of items\)/);
+  assert.match(api, /key: items\[0\]\.key, id: items\[0\]\.id, keys: items/);
+  assert.match(api, /licenseHash\(item\.key\)/);
+  assert.match(api, /now\(\)\+\(\$5::int \* interval '\$\{interval\}'\)/);
+  assert.match(input, /MAX_BATCH = 50/);
+  assert.match(input, /MAX_DAYS = 3650/);
+  assert.match(input, /MAX_HOURS = MAX_DAYS \* 24/);
+  assert.match(read("app/ui/dashboard.tsx"), /A validade começa na emissão/);
 });
