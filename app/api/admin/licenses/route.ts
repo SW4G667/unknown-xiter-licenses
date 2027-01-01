@@ -4,6 +4,7 @@ import { pool } from "@/lib/db";
 import { authorizedAdmin } from "@/lib/admin";
 import { clientIp, licenseHash, newLicenseKey, originAllowed } from "@/lib/security";
 import { parseIssueInput } from "@/lib/license-input.mjs";
+import { insertLicenseBatch } from "@/lib/license-issuance.mjs";
 import { isJsonObject, readJsonBody } from "@/lib/request";
 import { allowRequest } from "@/lib/rate-limit";
 export const runtime = "nodejs";
@@ -41,15 +42,8 @@ export async function POST(request: NextRequest) {
       const input = parseIssueInput(body);
       if (!input.ok) return NextResponse.json({ error: input.error }, { status: 400, headers: { "Cache-Control": "no-store" } });
       const items = Array.from({ length: input.count }, () => ({ key: newLicenseKey(), id: randomUUID() }));
-      const interval = input.unit === "days" ? "day" : "hour";
-      await pool.transaction(async (tx) => {
-        for (const item of items) {
-          await tx.query(
-            `INSERT INTO licenses (id,key_hash,key_prefix,label,expires_at) VALUES ($1,$2,$3,$4,now()+($5::int * interval '${interval}'))`,
-            [item.id, licenseHash(item.key), item.key.slice(0, 12), input.label, input.duration],
-          );
-        }
-      });
+      const rows = items.map(({ id, key }) => ({ id, keyHash: licenseHash(key), keyPrefix: key.slice(0, 12) }));
+      await pool.transaction(async (tx) => insertLicenseBatch(tx, rows, input));
       // Keep the original single-issue response fields for existing callers.
       return NextResponse.json({ ok: true, key: items[0].key, id: items[0].id, keys: items }, { status: 201, headers: { "Cache-Control": "no-store" } });
     }
