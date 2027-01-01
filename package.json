@@ -2,7 +2,7 @@
   "name": "unknown-license-panel",
   "version": "1.0.0",
   "private": true,
-  "scripts": {"dev":"next dev","build":"next build","start":"next start","typecheck":"tsc --noEmit","hash-password":"node scripts/hash-password.mjs","test:security":"node --test scripts/security-contract.test.mjs scripts/db-config.test.mjs scripts/db-client.test.mjs scripts/license-input.test.mjs"},
+  "scripts": {"dev":"next dev","build":"next build","start":"next start","typecheck":"tsc --noEmit","hash-password":"node scripts/hash-password.mjs","test:security":"node --test scripts/security-contract.test.mjs scripts/db-config.test.mjs scripts/db-client.test.mjs scripts/license-input.test.mjs scripts/license-management-contract.test.mjs"},
   "dependencies": {"next":"^16.5.3","postgres":"4.4.0","react":"^19.3.1","react-dom":"^19.3.1"},
   "devDependencies": {"@types/node":"^22.10.5","@types/react":"^19.0.6","@types/react-dom":"^19.0.3","typescript":"^5.7.2"}
 }
