@@ -5,6 +5,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createPoolOptions } from "../lib/db-config.mjs";
+import { createDbClient } from "../lib/db-client.mjs";
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -18,17 +19,20 @@ if (!databaseUrl) {
     throw new Error("DATABASE_URL must use the postgres: or postgresql: protocol");
   }
 
-  const { Pool } = await import("pg");
+  const postgres = (await import("postgres")).default;
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const schemaSql = await readFile(resolve(root, "db/schema.sql"), "utf8");
-  const pool = new Pool({
-    ...createPoolOptions(process.env),
+  const options = createPoolOptions(process.env);
+  const { connectionString, ...postgresOptions } = options;
+  const sql = postgres(connectionString, {
+    ...postgresOptions,
     max: 8,
-    idleTimeoutMillis: 1_000,
-    connectionTimeoutMillis: 5_000,
-    statement_timeout: 5_000,
-    query_timeout: 7_000,
+    idle_timeout: 1,
+    connect_timeout: 5,
+    query_timeout: 7,
+    connection: { ...postgresOptions.connection, statement_timeout: 5_000 },
   });
+  const pool = createDbClient(sql);
 
   const insertedLicenseIds = new Set();
   const insertedRateBuckets = new Set();
@@ -147,52 +151,30 @@ if (!databaseUrl) {
       const expired = await createLicense("now() - interval '1 day'");
 
       // Mirror the route's row-lock/update lifecycle without importing or exercising crypto.
-      const activate = async (id, deviceId) => {
-        const client = await pool.connect();
-        try {
-          await client.query("BEGIN");
-          const selected = await client.query(
-            `SELECT id, expires_at, (expires_at > clock_timestamp()) AS unexpired,
-                    revoked_at, device_id
-             FROM licenses WHERE id = $1 FOR UPDATE`,
-            [id],
-          );
-          if (!selected.rowCount) {
-            await client.query("ROLLBACK");
-            return "missing";
-          }
-          const row = selected.rows[0];
-          if (row.revoked_at) {
-            await client.query("ROLLBACK");
-            return "revoked";
-          }
-          if (!row.unexpired) {
-            await client.query("ROLLBACK");
-            return "expired";
-          }
-          if (row.device_id && row.device_id !== deviceId) {
-            await client.query("ROLLBACK");
-            return "device-mismatch";
-          }
-          await client.query(
-            `UPDATE licenses
-             SET device_id = COALESCE(device_id, $2),
-                 activated_at = COALESCE(activated_at, now()),
-                 last_seen_at = now(),
-                 last_seen_ip = '192.0.2.10'::inet,
-                 activation_ip = COALESCE(activation_ip, '192.0.2.10'::inet)
-             WHERE id = $1`,
-            [id, deviceId],
-          );
-          await client.query("COMMIT");
-          return "valid";
-        } catch (error) {
-          await client.query("ROLLBACK").catch(() => undefined);
-          throw error;
-        } finally {
-          client.release();
-        }
-      };
+      const activate = async (id, deviceId) => pool.transaction(async (tx) => {
+        const selected = await tx.query(
+          `SELECT id, expires_at, (expires_at > clock_timestamp()) AS unexpired,
+                  revoked_at, device_id
+           FROM licenses WHERE id = $1 FOR UPDATE`,
+          [id],
+        );
+        if (!selected.rowCount) return "missing";
+        const row = selected.rows[0];
+        if (row.revoked_at) return "revoked";
+        if (!row.unexpired) return "expired";
+        if (row.device_id && row.device_id !== deviceId) return "device-mismatch";
+        await tx.query(
+          `UPDATE licenses
+           SET device_id = COALESCE(device_id, $2),
+               activated_at = COALESCE(activated_at, now()),
+               last_seen_at = now(),
+               last_seen_ip = '192.0.2.10'::inet,
+               activation_ip = COALESCE(activation_ip, '192.0.2.10'::inet)
+           WHERE id = $1`,
+          [id, deviceId],
+        );
+        return "valid";
+      });
 
       const deviceA = `test-${randomUUID()}`;
       const deviceB = `test-${randomUUID()}`;
