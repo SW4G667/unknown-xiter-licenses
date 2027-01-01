@@ -14,7 +14,7 @@ export default function Login() {
     finally { setBusy(false); }
   }
   return <main className="login-wrap"><section className="login-card">
-    <div className="brand-mark">UL</div><p className="eyebrow">CONTROLE DE ACESSO</p>
+    <div className="brand-mark"><img src="/external-hs-logo.svg" alt="EXTERNAL HS" /></div><p className="eyebrow">CONTROLE DE ACESSO</p>
     <h1>Entrar no painel</h1><p className="muted">Use a conta administrativa configurada pelo operador.</p>
     <form onSubmit={submit} className="stack">
       <label>E-mail<input type="email" autoComplete="username" required maxLength={254} value={email} onChange={e => setEmail(e.target.value)} /></label>
