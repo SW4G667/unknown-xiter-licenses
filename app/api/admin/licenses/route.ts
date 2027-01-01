@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/lib/db";
 import { authorizedAdmin } from "@/lib/admin";
 import { clientIp, licenseHash, newLicenseKey, originAllowed } from "@/lib/security";
+import { parseIssueInput } from "@/lib/license-input.mjs";
 import { isJsonObject, readJsonBody } from "@/lib/request";
 import { allowRequest } from "@/lib/rate-limit";
 export const runtime = "nodejs";
@@ -37,12 +38,20 @@ export async function POST(request: NextRequest) {
   const body = parsed.value;
   try {
     if (body.action === "issue") {
-      if (!daysOk(body.days)) return NextResponse.json({ error: "Validade deve ser de 1 a 3650 dias." }, { status: 400 });
-      const label = typeof body.label === "string" ? body.label.trim() : "";
-      if ([...label].length > 80 || label.includes("\u0000")) return NextResponse.json({ error: "Rótulo inválido (máximo 80 caracteres)." }, { status: 400 });
-      const key = newLicenseKey(), id = randomUUID();
-      await pool.query(`INSERT INTO licenses (id,key_hash,key_prefix,label,expires_at) VALUES ($1,$2,$3,$4,now()+($5::int * interval '1 day'))`, [id, licenseHash(key), key.slice(0, 12), label, body.days]);
-      return NextResponse.json({ ok: true, key, id }, { status: 201, headers: { "Cache-Control": "no-store" } });
+      const input = parseIssueInput(body);
+      if (!input.ok) return NextResponse.json({ error: input.error }, { status: 400, headers: { "Cache-Control": "no-store" } });
+      const items = Array.from({ length: input.count }, () => ({ key: newLicenseKey(), id: randomUUID() }));
+      const interval = input.unit === "days" ? "day" : "hour";
+      await pool.transaction(async (tx) => {
+        for (const item of items) {
+          await tx.query(
+            `INSERT INTO licenses (id,key_hash,key_prefix,label,expires_at) VALUES ($1,$2,$3,$4,now()+($5::int * interval '${interval}'))`,
+            [item.id, licenseHash(item.key), item.key.slice(0, 12), input.label, input.duration],
+          );
+        }
+      });
+      // Keep the original single-issue response fields for existing callers.
+      return NextResponse.json({ ok: true, key: items[0].key, id: items[0].id, keys: items }, { status: 201, headers: { "Cache-Control": "no-store" } });
     }
     if (body.action === "renew") {
       if (!uuidOk(body.id) || !daysOk(body.days)) return NextResponse.json({ error: "ID ou dias inválidos." }, { status: 400 });
