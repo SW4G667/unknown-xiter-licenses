@@ -1,0 +1,42 @@
+name: Verify panel
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: license_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d license_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/license_ci
+      PGSSLMODE: disable
+      SESSION_SECRET: ci-only-test-secret-not-for-production-1234567890
+      ADMIN_EMAIL: ci@example.invalid
+      ADMIN_PASSWORD_HASH: ci-placeholder-not-a-valid-production-hash
+      APP_ORIGIN: https://example.invalid
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm run test:security
+      - run: node --test scripts/integration.test.mjs
+      - run: npm run typecheck
+      - run: npm run build
