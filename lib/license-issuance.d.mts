@@ -13,7 +13,7 @@ export interface LicenseBatchInput {
 
 export interface LicenseBatchQueryResult {
   rows: unknown[];
-  rowCount: number;
+  rowCount: number | null;
 }
 
 export interface LicenseBatchTransaction {
