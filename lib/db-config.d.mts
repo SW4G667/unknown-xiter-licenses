@@ -3,13 +3,13 @@ export interface DbEnvironment {
   PGSSLMODE?: string;
   NODE_ENV?: string;
 }
-export interface PgPoolOptions {
+export interface PostgresOptions {
   connectionString: string;
-  ssl: false | { rejectUnauthorized: true };
-  enableChannelBinding: boolean;
+  ssl: 'verify-full';
+  channel_binding: 'require';
   max: number;
-  idleTimeoutMillis: number;
-  connectionTimeoutMillis: number;
-  statement_timeout: number;
+  idle_timeout: number;
+  connect_timeout: number;
+  connection: { application_name: string; statement_timeout: number };
 }
-export function createPoolOptions(env: DbEnvironment): PgPoolOptions;
+export function createPoolOptions(env: DbEnvironment): PostgresOptions;

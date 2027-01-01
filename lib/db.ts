@@ -1,12 +1,22 @@
-import { Pool } from "pg";
+import postgres, { type Sql } from "postgres";
 import { createPoolOptions } from "@/lib/db-config.mjs";
+import { createDbClient } from "@/lib/db-client.mjs";
 
-const globalForPg = globalThis as unknown as { licensePool?: Pool };
-export const pool = globalForPg.licensePool ?? new Pool(createPoolOptions(process.env));
+const globalForPostgres = globalThis as unknown as { licenseSql?: Sql };
+const options = createPoolOptions(process.env);
+const { connectionString, ...postgresOptions } = options;
+const sql = globalForPostgres.licenseSql ?? postgres(connectionString, {
+  ...postgresOptions,
+  onclose(_connectionId, error) {
+    const code = (error as Error & { code?: string })?.code;
+    if (error && code !== "CONNECTION_CLOSED" && code !== "CONNECTION_DESTROYED") {
+      console.error("PostgreSQL connection closed", code ?? "unknown");
+    }
+  },
+});
 
-if (!globalForPg.licensePool) {
-  pool.on("error", (error: Error & { code?: string }) => {
-    console.error("PostgreSQL idle pool client error", error.code ?? "unknown");
-  });
-  if (process.env.NODE_ENV !== "production") globalForPg.licensePool = pool;
+if (!globalForPostgres.licenseSql && process.env.NODE_ENV !== "production") {
+  globalForPostgres.licenseSql = sql;
 }
+
+export const pool = createDbClient(sql);
