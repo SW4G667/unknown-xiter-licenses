@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
     if (process.env.NODE_ENV === "production" && !ip) return NextResponse.json({ error: "Serviço indisponível; origem de rede não confiável." }, { status: 503, headers: { "Cache-Control": "no-store" } });
     if (!await allowRequest("admin-licenses", ip, 120, 60)) return NextResponse.json({ error: "Muitas solicitações; tente novamente em instantes." }, { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } });
     if (!await authorizedAdmin(request)) return NextResponse.json({ error: "Não autenticado." }, { status: 401, headers: { "Cache-Control": "no-store" } });
-    const result = await pool.query(`SELECT id, key_prefix, label, created_at, expires_at, revoked_at, activated_at, activation_ip::text AS activation_ip, last_seen_ip::text AS last_seen_ip, last_seen_at FROM licenses ORDER BY created_at DESC LIMIT 500`);
+    const result = await pool.query(`SELECT id AS "licenseId", key_prefix, label, created_at, expires_at, revoked_at, activated_at, last_seen_at FROM licenses ORDER BY created_at DESC LIMIT 500`);
     return NextResponse.json({ licenses: result.rows }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("license list failure", error instanceof Error ? error.message : "unknown");
