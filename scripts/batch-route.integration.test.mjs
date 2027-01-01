@@ -140,8 +140,8 @@ describe("built admin license batch route (local CI PostgreSQL only)", { timeout
   test("issues one day license and 50 hour licenses through the real route", async () => {
     const oneLabel = ordinaryLabels[0];
     const oneResponse = await post("/api/admin/licenses", { action: "issue", days: 1, count: 1, label: oneLabel });
-    assert.equal(oneResponse.status, 201);
     const one = await oneResponse.json();
+    assert.equal(oneResponse.status, 201, `single issue failed: ${JSON.stringify(one)}`);
     assert.equal(one.ok, true);
     assert.equal(one.keys.length, 1);
     assert.equal(one.key, one.keys[0].key);
@@ -152,8 +152,8 @@ describe("built admin license batch route (local CI PostgreSQL only)", { timeout
 
     const fiftyLabel = ordinaryLabels[1];
     const batchResponse = await post("/api/admin/licenses", { action: "issue", hours: 12, count: 50, label: fiftyLabel });
-    assert.equal(batchResponse.status, 201);
     const batch = await batchResponse.json();
+    assert.equal(batchResponse.status, 201, `batch issue failed: ${JSON.stringify(batch)}`);
     assert.equal(batch.keys.length, 50);
     assert.equal(new Set(batch.keys.map((item) => item.key)).size, 50);
     assert.equal(new Set(batch.keys.map((item) => item.id)).size, 50);
