@@ -31,6 +31,7 @@ const sql = postgres(connectionString, { ...postgresOptions, max: 2, idle_timeou
 const pool = createDbClient(sql);
 const schema = await readFile(resolve(root, "db/schema.sql"), "utf8");
 let server;
+let serverStderr = "";
 let baseUrl;
 let adminCookie;
 let sessionId;
@@ -64,7 +65,7 @@ async function startApplication() {
   const secret = randomBytes(48).toString("base64");
   server = spawn(process.execPath, [resolve(root, "node_modules/next/dist/bin/next"), "start", "--port", String(port)], {
     cwd: root,
-    stdio: "ignore",
+    stdio: ["ignore", "ignore", "pipe"],
     env: {
       ...process.env,
       NODE_ENV: "production",
@@ -77,6 +78,8 @@ async function startApplication() {
       NEXT_TELEMETRY_DISABLED: "1",
     },
   });
+  server.stderr.setEncoding("utf8");
+  server.stderr.on("data", (chunk) => { serverStderr = (serverStderr + chunk).slice(-8_192); });
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
     if (server.exitCode !== null) throw new Error(`Next server exited during startup (${server.exitCode})`);
@@ -141,7 +144,8 @@ describe("built admin license batch route (local CI PostgreSQL only)", { timeout
     const oneLabel = ordinaryLabels[0];
     const oneResponse = await post("/api/admin/licenses", { action: "issue", days: 1, count: 1, label: oneLabel });
     const one = await oneResponse.json();
-    assert.equal(oneResponse.status, 201, `single issue failed: ${JSON.stringify(one)}`);
+    const routeError = serverStderr.split("\n").filter((line) => line.includes("license mutation failure")).at(-1) ?? "no route mutation log";
+    assert.equal(oneResponse.status, 201, `single issue failed: ${JSON.stringify(one)}; ${routeError}`);
     assert.equal(one.ok, true);
     assert.equal(one.keys.length, 1);
     assert.equal(one.key, one.keys[0].key);
