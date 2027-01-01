@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
       await client.query(`UPDATE licenses SET device_id=COALESCE(device_id,$2), activated_at=COALESCE(activated_at,now()), last_seen_at=now(), last_seen_ip=$3::inet, activation_ip=COALESCE(activation_ip,$3::inet) WHERE id=$1`, [license.id, deviceId, ip]);
       await client.query("COMMIT");
       const expiry = new Date(license.expires_at);
-      return NextResponse.json({ valid: true, expiresAt: expiry.toISOString(), message: `Licença válida até ${expiry.toLocaleString("pt-BR", { timeZone: "America/Bahia" })}.` }, { headers: { "Cache-Control": "no-store" } });
+      return NextResponse.json({ valid: true, licenseId: license.id, expiresAt: expiry.toISOString(), message: `Licença válida até ${expiry.toLocaleString("pt-BR", { timeZone: "America/Bahia" })}.` }, { headers: { "Cache-Control": "no-store" } });
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
       console.error("license validation database failure", error instanceof Error ? error.message : "unknown");

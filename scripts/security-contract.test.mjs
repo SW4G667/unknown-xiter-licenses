@@ -57,3 +57,33 @@ test("admin API throttles before database session verification", () => {
   assert.ok(source.indexOf("allowRequest(\"admin-licenses\"") < source.indexOf("authorizedAdmin(request)"));
   assert.match(source, /NODE_ENV === "production" && !ip/);
 });
+
+test("licenseId is returned only after successful validation and carries no device or IP data", () => {
+  const route = read("app/api/license/validate/route.ts");
+  const success = route.indexOf("valid: true, licenseId: license.id");
+  assert.ok(success > route.indexOf("await client.query(\"COMMIT\")"));
+  for (const rejection of ["license.revoked_at", "license.unexpired", "license.device_id !== deviceId"]) {
+    assert.ok(route.indexOf(rejection) >= 0 && route.indexOf(rejection) < success, `${rejection} must be checked before returning licenseId`);
+  }
+  assert.match(route, /return NextResponse\.json\(\{ valid: true, licenseId: license\.id, expiresAt:/);
+});
+
+test("admin can find and renew by licenseId without exposing device or IP fields", () => {
+  const api = read("app/api/admin/licenses/route.ts");
+  const dashboard = read("app/ui/dashboard.tsx");
+  assert.ok(api.indexOf("authorizedAdmin(request)") < api.indexOf('SELECT id AS "licenseId"'));
+  assert.match(api, /SELECT id AS "licenseId"/);
+  assert.doesNotMatch(api, /device_id|activation_ip|last_seen_ip/);
+  assert.match(dashboard, /item\.licenseId/);
+  assert.match(dashboard, /Localizar por ID, chave ou rótulo/);
+  assert.match(dashboard, /action: "renew", id: item\.licenseId/);
+  assert.doesNotMatch(dashboard, /device_id|activation_ip|last_seen_ip/);
+});
+
+test("license UUID does not bypass authenticated admin mutations", () => {
+  const source = read("app/api/admin/licenses/route.ts");
+  const authCheck = source.indexOf("if (!await authorizedAdmin(request))");
+  const firstAction = source.indexOf('if (body.action === "issue")');
+  assert.ok(authCheck >= 0 && authCheck < firstAction);
+  assert.match(source, /if \(body\.action === "renew"\)[\s\S]*uuidOk\(body\.id\)/);
+});
