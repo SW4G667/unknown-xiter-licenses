@@ -12,6 +12,11 @@ test("login performs rate checks before password work and holds no transaction",
   assert.match(source, /allowRequest\("admin-login-account",\s*email,\s*20,\s*300\)/);
   assert.match(source, /allowRequest\("admin-login-ip",\s*ip,\s*8,\s*300\)/);
   assert.ok(source.indexOf("admin-login-account") < source.indexOf("verifyAdminPassword(password)"));
+  const ipLookup = source.indexOf("const ip = clientIp(request)");
+  const ipFailClosed = source.indexOf('process.env.NODE_ENV === "production" && !ip');
+  const rateLimit = source.indexOf('allowRequest("admin-login-account"');
+  assert.ok(ipLookup >= 0 && ipLookup < ipFailClosed && ipFailClosed < rateLimit, "production must reject missing trusted IP before rate-limit or password work");
+  assert.match(source.slice(ipFailClosed, rateLimit), /status: 503/);
   assert.doesNotMatch(source, /\bBEGIN\b|\bFOR UPDATE\b|pool\.connect\(/i);
   assert.match(source, /originAllowed\(request\)/);
 });
@@ -43,6 +48,13 @@ test("origin policy and HSTS are explicit", () => {
   assert.match(read("app/api/admin/login/route.ts"), /originAllowed\(request\)/);
   assert.match(read("app/api/admin/logout/route.ts"), /originAllowed\(request\)/);
   assert.match(read("next.config.ts"), /Strict-Transport-Security/);
+});
+
+test("panel branding is beta.painel-keylist on login, dashboard, and document title", () => {
+  assert.ok(read("app/layout.tsx").includes('title: "beta.painel-keylist'));
+  assert.ok(read("app/ui/login.tsx").includes("beta.painel-keylist"));
+  assert.ok(read("app/ui/dashboard.tsx").includes("beta.painel-keylist"));
+  assert.equal(read("app/ui/dashboard.tsx").includes(">EXTERNAL <b>HS</b></span>"), false);
 });
 
 test("rate limit keys are HMACed and upserted in PostgreSQL", () => {
