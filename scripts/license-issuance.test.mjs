@@ -19,7 +19,7 @@ for (const [unit, duration, max] of [["days", 3650, 3650], ["hours", 87600, 8760
     assert.equal(calls, 1, "the batch must be one database statement, not 50 round trips");
     assert.equal(captured.params.length, 250);
     assert.equal(captured.text.match(/\([\s\S]*?interval/g)?.length, 50);
-    assert.match(captured.text, new RegExp(`interval '${unit === "days" ? "day" : "hour"}'`));
+    assert.match(captured.text, new RegExp(`interval '1 ${unit === "days" ? "day" : "hour"}'`));
     assert.equal(captured.params.at(-1), duration);
     assert.ok(captured.params.includes(items[0].id));
     assert.ok(captured.params.includes(items[49].keyHash));
