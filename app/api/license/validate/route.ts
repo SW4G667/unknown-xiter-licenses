@@ -44,12 +44,12 @@ export async function POST(request: NextRequest) {
       }
       const expiry = new Date(outcome.expiresAt);
       return NextResponse.json({ valid: true, licenseId: outcome.id, expiresAt: expiry.toISOString(), message: `Licença válida até ${expiry.toLocaleString("pt-BR", { timeZone: "America/Bahia" })}.` }, { headers: { "Cache-Control": "no-store" } });
-    } catch (error) {
-      console.error("license validation database failure", error instanceof Error ? error.message : "unknown");
+    } catch {
+      console.error("license validation database failure");
       return NextResponse.json({ valid: false, message: "Validação indisponível; tente novamente." }, { status: 503, headers: { "Cache-Control": "no-store" } });
     }
-  } catch (error) {
-    console.error("license validation request failure", error instanceof Error ? error.message : "unknown");
+  } catch {
+    console.error("license validation request failure");
     return NextResponse.json({ valid: false, message: "Validação indisponível; tente novamente." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
 }
