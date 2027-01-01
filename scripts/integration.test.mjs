@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { randomBytes, randomUUID } from "node:crypto";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createPoolOptions } from "../lib/db-config.mjs";
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -21,8 +22,7 @@ if (!databaseUrl) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const schemaSql = await readFile(resolve(root, "db/schema.sql"), "utf8");
   const pool = new Pool({
-    connectionString: databaseUrl,
-    ssl: process.env.PGSSLMODE === "disable" ? false : { rejectUnauthorized: true },
+    ...createPoolOptions(process.env),
     max: 8,
     idleTimeoutMillis: 1_000,
     connectionTimeoutMillis: 5_000,
