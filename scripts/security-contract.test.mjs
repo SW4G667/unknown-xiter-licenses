@@ -116,7 +116,7 @@ test("batch issuance preserves admin protection, one-key response fields, and at
   assert.match(insert, /values\.join\(","\)/);
   assert.match(api, /key: items\[0\]\.key, id: items\[0\]\.id, keys: items/);
   assert.match(api, /licenseHash\(key\)/);
-  assert.match(insert, /interval '\$\{interval\}'/);
+  assert.match(insert, /interval '1 \$\{interval\}'/);
   assert.match(input, /MAX_BATCH = 50/);
   assert.match(input, /MAX_DAYS = 3650/);
   assert.match(input, /MAX_HOURS = MAX_DAYS \* 24/);
