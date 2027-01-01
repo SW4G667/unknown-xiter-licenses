@@ -104,17 +104,19 @@ test("license UUID does not bypass authenticated admin mutations", () => {
 test("batch issuance preserves admin protection, one-key response fields, and atomic writes", () => {
   const api = read("app/api/admin/licenses/route.ts");
   const input = read("lib/license-input.mjs");
+  const insert = read("lib/license-issuance.mjs");
   const post = api.indexOf("export async function POST");
   const auth = api.indexOf("if (!await authorizedAdmin(request))", post);
   const parse = api.indexOf("parseIssueInput(body)", post);
-  const transaction = api.indexOf("await pool.transaction(async (tx)", post);
-  const firstInsert = api.indexOf("INSERT INTO licenses");
+  const transaction = api.indexOf("await pool.transaction(async (tx) => insertLicenseBatch(tx, rows, input))", post);
+  const firstInsert = insert.indexOf("INSERT INTO licenses");
   assert.ok(auth >= 0 && auth < parse, "admin session must be checked before mutation inputs are processed");
-  assert.ok(parse < transaction && transaction < firstInsert, "inserts must execute in an explicit transaction");
-  assert.match(api, /for \(const item of items\)/);
+  assert.ok(parse < transaction && transaction >= 0 && firstInsert >= 0, "the shared batch insert must run inside an explicit transaction");
+  assert.match(insert, /items\.map\(\(item, index\) =>/);
+  assert.match(insert, /values\.join\(","\)/);
   assert.match(api, /key: items\[0\]\.key, id: items\[0\]\.id, keys: items/);
-  assert.match(api, /licenseHash\(item\.key\)/);
-  assert.match(api, /now\(\)\+\(\$5::int \* interval '\$\{interval\}'\)/);
+  assert.match(api, /licenseHash\(key\)/);
+  assert.match(insert, /interval '\$\{interval\}'/);
   assert.match(input, /MAX_BATCH = 50/);
   assert.match(input, /MAX_DAYS = 3650/);
   assert.match(input, /MAX_HOURS = MAX_DAYS \* 24/);
