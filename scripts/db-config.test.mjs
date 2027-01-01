@@ -11,7 +11,10 @@ test('produção exige TLS validado', () => {
   assert.equal(o.enableChannelBinding, true);
   for (const m of ['disable', ' DISABLE ']) assert.throws(() => createPoolOptions({ DATABASE_URL: base, NODE_ENV: 'production', PGSSLMODE: m }));
 });
-test('local pode desativar TLS explicitamente', () => assert.equal(createPoolOptions({ DATABASE_URL: base, NODE_ENV: 'development', PGSSLMODE: 'disable' }).ssl, false));
+test('TLS só pode ser desativado explicitamente em desenvolvimento ou teste', () => {
+  for (const mode of ['development', 'test']) assert.equal(createPoolOptions({ DATABASE_URL: base, NODE_ENV: mode, PGSSLMODE: 'disable' }).ssl, false);
+  for (const mode of [undefined, '', 'staging', 'production']) assert.throws(() => createPoolOptions({ DATABASE_URL: base, NODE_ENV: mode, PGSSLMODE: 'disable' }));
+});
 test('parâmetros inseguros ou ambíguos são rejeitados', () => {
   for (const p of ['sslmode=disable','sslmode=allow','sslmode=prefer','sslmode=verify-ca','sslmode=require&sslmode=verify-full','sslcert=x','sslkey=x','sslrootcert=x','uselibpqcompat=true','ssl=true','SSLmode=require','channel_binding=require','channel_binding=foo','channel_binding=prefer&channel_binding=disable']) {
     assert.throws(() => createPoolOptions({ DATABASE_URL: `postgresql://u:p@localhost/db?${p}`, NODE_ENV: 'production' }), undefined, p);

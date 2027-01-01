@@ -38,6 +38,8 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run test:security
       - run: node --test scripts/integration.test.mjs
+        env:
+          NODE_ENV: test
       - run: npm run typecheck
       - run: npm run build
         env:
